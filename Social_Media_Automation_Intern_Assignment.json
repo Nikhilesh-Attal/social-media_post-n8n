@@ -1,0 +1,450 @@
+{
+  "name": "Social_Media_Automation_Intern_Assignment",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "fc0186b6-8dfe-42cf-bfab-b50145779b52",
+      "name": "Trigger: Input Topic",
+      "webhookId": "65a21df4-53b6-4994-87b1-317c26fecef3"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Topic/Brief: ={{ $json.chatInput }}\n\nGenerate social media content for the topic above. You must populate the exact JSON schema provided below.\n\nRequired JSON Schema:\n{\n\"primary_caption\": \"Write a highly engaging primary caption here.\",\n\"hashtags\": \"Provide 5-7 relevant hashtags as a single string (e.g., #Tech #RemoteWork).\",\n\"cta\": \"Write a strong, one-sentence Call to Action.\",\n\"image_prompt\": \"Write a highly detailed, comma-separated text-to-image prompt suitable for an AI image generator (include subject, lighting, style, and mood).\",\n\"facebook_version\": \"Write a slightly longer, conversational version of the primary caption optimized for Facebook audiences.\",\n\"linkedin_version\": \"Write a professional, value-driven version of the primary caption optimized for LinkedIn.\",\n\"video_prompt\": \"An optional, cinematic prompt for a 5-second AI video (Sora/Luma style) describing movement, lighting, and camera angles based on the topic.\"\n}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a backend data extraction API. Your sole function is to process text and output raw, valid JSON. You do not possess conversational capabilities. You must NEVER output markdown formatting, backticks (```), greetings, or explanations. If you output anything other than the raw JSON object, the system will critically fail."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        208,
+        0
+      ],
+      "id": "183e4f6c-c7e1-4568-a6a6-145044d88964",
+      "name": "Generate: Social Content & Prompts"
+    },
+    {
+      "parameters": {
+        "model": "groq/compound-mini",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        208,
+        192
+      ],
+      "id": "9a6efea0-33b5-42f7-bc49-812999063057",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "0U3P4yVLiL1q3pCc",
+          "name": "Groq account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n  try {\n    // 1. Get the stringified JSON from Groq's 'text' output\n    const rawText = item.json.text;\n\n    // 2. Parse the string into a real JavaScript object\n    const parsedData = JSON.parse(rawText);\n\n    // 3. Return it in the exact structure n8n requires\n    results.push({\n      json: parsedData\n    });\n    \n  } catch (error) {\n    // If Groq ever messes up the JSON formatting, this catches the error safely\n    results.push({\n      json: {\n        error: \"Failed to parse JSON\",\n        message: error.message,\n        raw_output: item.json.text\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        0
+      ],
+      "id": "83025d5a-1692-4f13-91da-489abb667cc1",
+      "name": "Parse: Extracted JSON"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "image/png"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "inputs",
+              "value": "={{ $json.image_prompt }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "ec233bda-9a41-45a5-9331-905d05ca7fb1",
+      "name": "API: Generate Image",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "wSAGSVUvQFseqGd2",
+          "name": "hugging face"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v22.0",
+        "node": "1181645055022170",
+        "edge": "photos",
+        "allowUnauthorizedCerts": true,
+        "sendBinaryData": true,
+        "binaryPropertyName": "data",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "message",
+                "value": "={{ $('Parse: Extracted JSON').item.json.primary_caption }}\n\n{{ $('Parse: Extracted JSON').item.json.facebook_version }}\n\n{{ $('Parse: Extracted JSON').item.json.cta }}\n\n{{ $('Parse: Extracted JSON').item.json.hashtags }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        880,
+        112
+      ],
+      "id": "4cdfa9d9-4dcb-467d-8639-442aa9931a51",
+      "name": "Social: Post to Facebook Page",
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "plMtkwNyQcWIxCYX",
+          "name": "Facebook Graph account 3"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "person": "fEiAoIExzA",
+        "text": "={{ $('Parse: Extracted JSON').item.json.primary_caption }}\n\n{{ $('Parse: Extracted JSON').item.json.linkedin_version }}\n\n{{ $('Parse: Extracted JSON').item.json.cta }}\n\n{{ $('Parse: Extracted JSON').item.json.hashtags }}",
+        "shareMediaCategory": "IMAGE",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [
+        880,
+        -80
+      ],
+      "id": "52758021-7c48-465a-81f8-f88b5d40c600",
+      "name": "Social: Post to linkedin Page",
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "6Boc5PObMIXWvS8G",
+          "name": "Fast Developer"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1088,
+        0
+      ],
+      "id": "281b977a-93c0-4c92-bb57-326de9ffd90d",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1Twg4T1sqs9Kh3C0BV9aiG6yfD4Z-q9tXruMWcNk69Oc",
+          "mode": "list",
+          "cachedResultName": "social media posts",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Twg4T1sqs9Kh3C0BV9aiG6yfD4Z-q9tXruMWcNk69Oc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Twg4T1sqs9Kh3C0BV9aiG6yfD4Z-q9tXruMWcNk69Oc/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Topic": "={{ $('Trigger: Input Topic').item.json.chatInput }}",
+            "Primary Caption": "={{ $('Parse: Extracted JSON').item.json.primary_caption }}",
+            "Hashtags": "={{ $('Parse: Extracted JSON').item.json.hashtags }}",
+            "CTA": "={{ $('Parse: Extracted JSON').item.json.cta }}",
+            "Facebook Content": "={{ $('Parse: Extracted JSON').item.json.facebook_version }}",
+            "Image Prompt": "={{ $('Parse: Extracted JSON').item.json.image_prompt }}",
+            "Linkedin content": "={{ $('Parse: Extracted JSON').item.json.linkedin_version }}",
+            "FB Post Id": "={{ $('Social: Post to Facebook Page').item.json.post_id }}",
+            "Linkedin Post Id": "={{ $('Social: Post to linkedin Page').item.json.urn }}",
+            "Date": "={{ $now }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Topic",
+              "displayName": "Topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Primary Caption",
+              "displayName": "Primary Caption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Facebook Content",
+              "displayName": "Facebook Content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Hashtags",
+              "displayName": "Hashtags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CTA",
+              "displayName": "CTA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Image Prompt",
+              "displayName": "Image Prompt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "FB Post Id",
+              "displayName": "FB Post Id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Linkedin Post Id",
+              "displayName": "Linkedin Post Id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Linkedin content",
+              "displayName": "Linkedin content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1296,
+        0
+      ],
+      "id": "5ccb7e72-3e17-4426-9c4e-4e84e0fdef40",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "HjmT3uTSxiKdsRX2",
+          "name": "sathi"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Trigger: Input Topic": {
+      "main": [
+        [
+          {
+            "node": "Generate: Social Content & Prompts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate: Social Content & Prompts": {
+      "main": [
+        [
+          {
+            "node": "Parse: Extracted JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate: Social Content & Prompts",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse: Extracted JSON": {
+      "main": [
+        [
+          {
+            "node": "API: Generate Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API: Generate Image": {
+      "main": [
+        [
+          {
+            "node": "Social: Post to Facebook Page",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Social: Post to linkedin Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Social: Post to linkedin Page": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Social: Post to Facebook Page": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "c8dfb4e6-0fd6-444c-b9e1-6224d9d3f98e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "219e61b1f9e9ad8227ed7f07d7f7f514500d421625427035c4e290241bd19115"
+  },
+  "id": "4mLMFIXS5icIiL6D",
+  "tags": []
+}
